@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AddPlantModal } from '@/components/AddPlantModal';
 import { CalendarView } from '@/components/CalendarView';
 import { PlantDetailView } from '@/components/PlantDetailView';
@@ -15,6 +15,11 @@ import {
 } from '@/components/sprites/PixelIcons';
 import { PlantSprite } from '@/components/sprites/PlantSprite';
 import { usePlants } from '@/hooks/usePlants';
+import {
+  checkAndNotifyDuePlants,
+  loadNotificationSettings,
+  registerNotificationWorker,
+} from '@/lib/notifications';
 import { getTodayDateKey, getWateringStatus } from '@/lib/watering';
 
 type Tab = 'shelf' | 'calendar' | 'settings';
@@ -37,6 +42,31 @@ export function BrotinhoApp() {
   const [activeTab, setActiveTab] = useState<Tab>('shelf');
   const [selectedPlantId, setSelectedPlantId] = useState<string | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const settings = loadNotificationSettings();
+    if (!settings.enabled) return;
+
+    void registerNotificationWorker();
+    void checkAndNotifyDuePlants(plants);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void checkAndNotifyDuePlants(plants);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    const intervalId = window.setInterval(() => {
+      void checkAndNotifyDuePlants(plants);
+    }, 15 * 60 * 1000);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.clearInterval(intervalId);
+    };
+  }, [hydrated, plants]);
 
   const selectedPlant = selectedPlantId
     ? plants.find((p) => p.id === selectedPlantId) ?? null

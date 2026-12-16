@@ -2,11 +2,23 @@
 
 import { useEffect, useRef, useState } from 'react';
 import {
+  PixelBell,
   PixelCamera,
   PixelCheck,
   PixelDownload,
   PixelUpload,
 } from '@/components/sprites/PixelIcons';
+import {
+  REMINDER_HOUR_OPTIONS,
+  checkAndNotifyDuePlants,
+  getNotificationPermission,
+  isNotificationSupported,
+  loadNotificationSettings,
+  registerNotificationWorker,
+  saveNotificationSettings,
+  sendTestNotification,
+  type NotificationSettings,
+} from '@/lib/notifications';
 import { downloadBackupFile, parseBackupJson } from '@/lib/storage';
 import type { UserPlant } from '@/types/plant';
 
@@ -23,6 +35,25 @@ export function SettingsView({ plants, onImport }: SettingsViewProps) {
     text: string;
   } | null>(null);
   const [pendingRestore, setPendingRestore] = useState<UserPlant[] | null>(null);
+  const [notifSupported, setNotifSupported] = useState(true);
+  const [notifPermission, setNotifPermission] = useState<
+    NotificationPermission | 'unsupported'
+  >('default');
+  const [notifSettings, setNotifSettings] = useState<NotificationSettings>({
+    enabled: false,
+    reminderHour: 9,
+  });
+  const [notifMessage, setNotifMessage] = useState<{
+    type: 'ok' | 'error';
+    text: string;
+  } | null>(null);
+
+  useEffect(() => {
+    const supported = isNotificationSupported();
+    setNotifSupported(supported);
+    setNotifPermission(getNotificationPermission());
+    setNotifSettings(loadNotificationSettings());
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -106,8 +137,218 @@ export function SettingsView({ plants, onImport }: SettingsViewProps) {
     });
   };
 
+  const handleToggleNotifications = async () => {
+    setNotifMessage(null);
+
+    if (notifSettings.enabled) {
+      const next: NotificationSettings = {
+        ...notifSettings,
+        enabled: false,
+      };
+      saveNotificationSettings(next);
+      setNotifSettings(next);
+      setNotifMessage({
+        type: 'ok',
+        text: 'Lembretes desativados.',
+      });
+      return;
+    }
+
+    if (!isNotificationSupported()) {
+      setNotifSupported(false);
+      setNotifPermission('unsupported');
+      return;
+    }
+
+    try {
+      const permission = await window.Notification.requestPermission();
+      setNotifPermission(permission);
+
+      if (permission !== 'granted') {
+        const next: NotificationSettings = {
+          ...notifSettings,
+          enabled: false,
+        };
+        saveNotificationSettings(next);
+        setNotifSettings(next);
+        setNotifMessage({
+          type: 'error',
+          text:
+            permission === 'denied'
+              ? 'As notificações estão bloqueadas no navegador. Libere a permissão nas configurações do site para ativar.'
+              : 'Você precisa permitir notificações para receber os lembretes de rega.',
+        });
+        return;
+      }
+
+      await registerNotificationWorker();
+      const next: NotificationSettings = {
+        ...notifSettings,
+        enabled: true,
+      };
+      saveNotificationSettings(next);
+      setNotifSettings(next);
+      setNotifMessage({
+        type: 'ok',
+        text: 'Pronto! Lembretes ativados para os dias de rega.',
+      });
+      void checkAndNotifyDuePlants(plants);
+    } catch {
+      setNotifMessage({
+        type: 'error',
+        text: 'Não foi possível ativar as notificações neste navegador.',
+      });
+    }
+  };
+
+  const handleChangeReminderHour = (hour: number) => {
+    const next: NotificationSettings = {
+      ...notifSettings,
+      reminderHour: hour,
+    };
+    saveNotificationSettings(next);
+    setNotifSettings(next);
+  };
+
+  const handleTestNotification = async () => {
+    setNotifMessage(null);
+    const ok = await sendTestNotification();
+    if (ok) {
+      setNotifMessage({
+        type: 'ok',
+        text: 'Notificação de teste enviada! Veja na barra do aparelho.',
+      });
+    } else {
+      setNotifMessage({
+        type: 'error',
+        text: 'Não conseguimos mostrar o aviso. Confira se as notificações do navegador estão permitidas.',
+      });
+    }
+  };
+
+  const notifActive = notifSettings.enabled && notifPermission === 'granted';
+
   return (
     <div className="space-y-4 pb-4">
+      {/* Lembretes de rega (desativado por padrão) */}
+      <section className="pixel-card p-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <PixelBell size={18} className="text-[#4B9CD3]" />
+            <h2 className="font-pixel text-sm text-[#3B312B]">
+              Lembretes de rega
+            </h2>
+          </div>
+
+          <span
+            className={`rounded-sm border px-2 py-0.5 text-xs font-extrabold ${
+              !notifSupported
+                ? 'border-[#D9912B] bg-[#FDF1DA] text-[#8A5612]'
+                : notifPermission === 'denied'
+                ? 'border-[#C96A4B] bg-[#FBE9E2] text-[#9E4125]'
+                : notifActive
+                ? 'border-[#4F8A5B] bg-[#E4F2E5] text-[#2F6840]'
+                : 'border-[#3B312B]/30 bg-[#F3EBDC] text-[#6F6158]'
+            }`}
+          >
+            {!notifSupported
+              ? 'Indisponível'
+              : notifPermission === 'denied'
+              ? 'Bloqueado'
+              : notifActive
+              ? 'Ativado'
+              : 'Desativado'}
+          </span>
+        </div>
+
+        <p className="mt-1.5 text-sm leading-relaxed text-[#6F6158]">
+          Receba um aviso nos dias em que alguma plantinha estiver precisando de
+          água.
+        </p>
+
+        {!notifSupported ? (
+          <div className="mt-3 rounded-md border-2 border-[#D9912B] bg-[#FDF1DA] p-3 text-xs font-bold leading-relaxed text-[#8A5612]">
+            Neste navegador as notificações não estão disponíveis. No iPhone,
+            instale o Brotinho na Tela de Início primeiro (veja o passo a passo
+            abaixo) e abra pelo ícone instalado para liberar os avisos.
+          </div>
+        ) : (
+          <div className="mt-3 space-y-3">
+            <button
+              type="button"
+              onClick={handleToggleNotifications}
+              className={`pixel-btn w-full py-3 text-sm ${
+                notifActive ? '' : 'pixel-btn-water'
+              }`}
+            >
+              <PixelBell size={16} />
+              <span className="font-pixel text-xs">
+                {notifActive ? 'Desativar lembretes' : 'Ativar lembretes'}
+              </span>
+            </button>
+
+            {notifActive && (
+              <div className="space-y-3 rounded-md border-2 border-[#3B312B]/25 bg-[#FBF7EF] p-3">
+                <div>
+                  <p className="mb-1.5 text-xs font-extrabold text-[#3B312B]">
+                    Avisar a partir das:
+                  </p>
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {REMINDER_HOUR_OPTIONS.map((hour) => {
+                      const selected = notifSettings.reminderHour === hour;
+                      const label = `${String(hour).padStart(2, '0')}:00`;
+                      return (
+                        <button
+                          key={hour}
+                          type="button"
+                          onClick={() => handleChangeReminderHour(hour)}
+                          className={`rounded-md border-2 py-1.5 text-xs font-extrabold transition ${
+                            selected
+                              ? 'border-[#3B312B] bg-[#E3F2FC] text-[#28638E] shadow-[2px_2px_0_#3B312B]'
+                              : 'border-[#3B312B]/25 bg-[#FFFDF9] text-[#3B312B]'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleTestNotification}
+                  className="pixel-btn w-full py-2 text-xs"
+                >
+                  Testar notificação agora
+                </button>
+
+                <p className="text-[11px] leading-relaxed text-[#6F6158]">
+                  Como seus dados ficam salvos só neste aparelho (sem nuvem), o
+                  lembrete aparece nos dias de rega a partir do horário
+                  escolhido quando o app é aberto ou fica em segundo plano.
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {notifMessage && (
+          <div
+            className={`mt-3 flex items-start gap-2 rounded-md border-2 p-3 text-xs font-bold ${
+              notifMessage.type === 'ok'
+                ? 'border-[#4F8A5B] bg-[#E4F2E5] text-[#2F6840]'
+                : 'border-[#C96A4B] bg-[#FBE9E2] text-[#9E4125]'
+            }`}
+          >
+            {notifMessage.type === 'ok' && (
+              <PixelCheck size={16} className="mt-0.5 shrink-0" />
+            )}
+            <span>{notifMessage.text}</span>
+          </div>
+        )}
+      </section>
+
       {/* Backup local */}
       <section className="pixel-card p-4">
         <h2 className="font-pixel text-sm text-[#3B312B]">
