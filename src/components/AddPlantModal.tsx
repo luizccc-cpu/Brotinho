@@ -8,6 +8,7 @@ import {
   PixelCamera,
   PixelCheck,
   PixelDrop,
+  PixelImage,
 } from '@/components/sprites/PixelIcons';
 import { BRAZILIAN_PLANTS } from '@/data/brazilianPlants';
 import { normalizeText } from '@/lib/storage';
@@ -74,7 +75,8 @@ async function compressImageToBase64(
 }
 
 export function AddPlantModal({ onClose, onSave }: AddPlantModalProps) {
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const [catalogSearch, setCatalogSearch] = useState('');
   const [identifying, setIdentifying] = useState(false);
   const [photoMessage, setPhotoMessage] = useState<string | null>(null);
@@ -229,7 +231,15 @@ export function AddPlantModal({ onClose, onSave }: AddPlantModalProps) {
               {/* Identificação por foto */}
               <div className="rounded-md border-2 border-[#3B312B] bg-[#E4F2E5] p-3.5 text-center">
                 <input
-                  ref={fileInputRef}
+                  ref={cameraInputRef}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={handlePhotoChosen}
+                  className="hidden"
+                />
+                <input
+                  ref={galleryInputRef}
                   type="file"
                   accept="image/*"
                   onChange={handlePhotoChosen}
@@ -256,22 +266,34 @@ export function AddPlantModal({ onClose, onSave }: AddPlantModalProps) {
                     </p>
                   </div>
                 ) : (
-                  <>
+                  <div className="space-y-2.5">
                     <button
                       type="button"
-                      onClick={() => fileInputRef.current?.click()}
+                      onClick={() => cameraInputRef.current?.click()}
                       className="pixel-btn pixel-btn-primary w-full py-3.5 text-base"
                     >
                       <PixelCamera size={20} />
                       <span className="font-pixel text-xs sm:text-sm">
-                        Tirar foto ou escolher imagem
+                        Tirar foto agora
                       </span>
                     </button>
-                    <p className="mt-2 text-xs font-semibold text-[#2F6840]">
+
+                    <button
+                      type="button"
+                      onClick={() => galleryInputRef.current?.click()}
+                      className="pixel-btn w-full py-3 text-sm"
+                    >
+                      <PixelImage size={18} />
+                      <span className="font-pixel text-xs">
+                        Escolher da galeria
+                      </span>
+                    </button>
+
+                    <p className="pt-0.5 text-xs font-semibold text-[#2F6840]">
                       A foto é usada só para reconhecer a planta e gerar seu
                       bonequinho 8-bit.
                     </p>
-                  </>
+                  </div>
                 )}
 
                 {photoMessage && (

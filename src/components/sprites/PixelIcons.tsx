@@ -231,3 +231,16 @@ export function PixelEdit({ size = 18, ...props }: IconProps) {
     </svg>
   );
 }
+
+export function PixelImage({ size = 18, ...props }: IconProps) {
+  return (
+    <svg viewBox="0 0 12 12" width={size} height={size} shapeRendering="crispEdges" aria-hidden="true" {...props}>
+      <rect x="1" y="2" width="10" height="8" fill="currentColor" />
+      <rect x="2" y="3" width="8" height="6" fill="#FFFDF9" />
+      <rect x="3" y="4" width="2" height="2" fill="#F2C14E" />
+      <rect x="5" y="6" width="2" height="2" fill="#4F8A5B" />
+      <rect x="7" y="5" width="2" height="3" fill="#4F8A5B" />
+      <rect x="3" y="7" width="7" height="2" fill="#74B87E" />
+    </svg>
+  );
+}
