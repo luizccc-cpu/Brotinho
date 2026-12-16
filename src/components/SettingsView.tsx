@@ -230,6 +230,24 @@ export function SettingsView({ plants, onImport }: SettingsViewProps) {
 
   return (
     <div className="space-y-4 pb-4">
+      {/* Dica para colocar na tela inicial do celular */}
+      <section className="pixel-card p-4">
+        <h2 className="font-pixel text-sm text-[#3B312B]">
+          Usar como aplicativo no celular
+        </h2>
+        <div className="mt-2 space-y-2 text-sm text-[#3B312B]">
+          <p>
+            <strong>No Android (Chrome):</strong> toque nos 3 pontinhos lá no
+            alto, arraste para baixo e toque em <em>&ldquo;Instalar&rdquo;</em>.
+          </p>
+          <p>
+            <strong>No iPhone (Safari):</strong> toque no ícone de compartilhar,
+            depois na seta para baixo em <em>&ldquo;Mais opções&rdquo;</em> e
+            então em <em>&ldquo;Adicionar à Tela de Início&rdquo;</em>.
+          </p>
+        </div>
+      </section>
+
       {/* Lembretes de rega (desativado por padrão) */}
       <section className="pixel-card p-4">
         <div className="flex items-center justify-between gap-2">
@@ -270,7 +288,7 @@ export function SettingsView({ plants, onImport }: SettingsViewProps) {
           <div className="mt-3 rounded-md border-2 border-[#D9912B] bg-[#FDF1DA] p-3 text-xs font-bold leading-relaxed text-[#8A5612]">
             Neste navegador as notificações não estão disponíveis. No iPhone,
             instale o Brotinho na Tela de Início primeiro (veja o passo a passo
-            abaixo) e abra pelo ícone instalado para liberar os avisos.
+            acima) e abra pelo ícone instalado para liberar os avisos.
           </div>
         ) : (
           <div className="mt-3 space-y-3">
@@ -470,24 +488,6 @@ export function SettingsView({ plants, onImport }: SettingsViewProps) {
             ? 'Tudo pronto! Você pode tirar foto de qualquer planta e o app reconhece na hora sem precisar configurar nada.'
             : 'Neste momento o servidor está sem a chave gratuita do Gemini configurada, então você pode usar o catálogo pronto com 30 plantas brasileiras (e ativar a câmera no arquivo .env.local ou na Vercel).'}
         </p>
-      </section>
-
-      {/* Dica para colocar na tela inicial do celular */}
-      <section className="pixel-card p-4">
-        <h2 className="font-pixel text-sm text-[#3B312B]">
-          Usar como aplicativo no celular
-        </h2>
-        <div className="mt-2 space-y-2 text-sm text-[#3B312B]">
-          <p>
-            <strong>No Android (Chrome):</strong> toque nos 3 pontinhos lá no
-            alto, arraste para baixo e toque em <em>&ldquo;Instalar&rdquo;</em>.
-          </p>
-          <p>
-            <strong>No iPhone (Safari):</strong> toque no ícone de compartilhar,
-            depois na seta para baixo em <em>&ldquo;Mais opções&rdquo;</em> e
-            então em <em>&ldquo;Adicionar à Tela de Início&rdquo;</em>.
-          </p>
-        </div>
       </section>
     </div>
   );
