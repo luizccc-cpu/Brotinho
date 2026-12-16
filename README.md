@@ -25,7 +25,7 @@ Um web app minimalista e fofo em **8-bit** (100% em Português do Brasil) para i
    - Crie um arquivo `.env.local` na raiz do projeto (baseado no `.env.example`):
      ```env
      GEMINI_API_KEY=sua_chave_aqui
-     GEMINI_MODEL=gemini-3.8-flash
+     GEMINI_MODEL=gemini-3.5-flash-lite
      ```
 
 3. Rode o app em desenvolvimento:

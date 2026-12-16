@@ -16,9 +16,11 @@ const ALLOWED_MIME_TYPES = new Set([
 const MAX_BASE64_LENGTH = 6_000_000; // ~4.5 MB em base64
 
 const DEFAULT_MODEL_CANDIDATES = [
-  'gemini-flash-latest',
-  'gemini-3.8-flash',
   'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-flash-lite-latest',
+  'gemini-3.8-flash',
+  'gemini-flash-latest',
 ];
 
 const EXCLUDED_MODEL_FRAGMENTS = [
@@ -67,7 +69,11 @@ function buildRequestBody(
   };
 
   if (includeThinkingConfig) {
-    if (model.startsWith('gemini-3') || model === 'gemini-flash-latest') {
+    if (
+      model.startsWith('gemini-3') ||
+      model === 'gemini-flash-latest' ||
+      model === 'gemini-flash-lite-latest'
+    ) {
       generationConfig.thinkingConfig = { thinkingLevel: 'MINIMAL' };
     } else if (model.startsWith('gemini-2.5')) {
       generationConfig.thinkingConfig = { thinkingBudget: 0 };
@@ -119,7 +125,7 @@ async function callGeminiModel(
           includeThinkingConfig
         )
       ),
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(8000),
     });
 
   const res = await doPost(true);
@@ -153,7 +159,7 @@ function compareModelsDesc(a: string, b: string): number {
 
   const aIsLite = a.includes('lite') ? 1 : 0;
   const bIsLite = b.includes('lite') ? 1 : 0;
-  if (aIsLite !== bIsLite) return aIsLite - bIsLite;
+  if (aIsLite !== bIsLite) return bIsLite - aIsLite;
 
   const aVer = parseModelVersionScore(a);
   const bVer = parseModelVersionScore(b);
@@ -430,7 +436,9 @@ export async function POST(request: Request) {
     let geminiRes: Response | null = null;
     let shouldDiscover = true;
     let sawTimeout = false;
-    let lastModelTried = initialCandidates[0] ?? 'gemini-flash-latest';
+    let sawQuotaExceeded = false;
+    let lastModelTried = initialCandidates[0] ?? 'gemini-3.5-flash-lite';
+    const attempts: Array<{ model: string; status: number | 'timeout' }> = [];
 
     const tryCandidate = async (
       model: string
@@ -438,9 +446,16 @@ export async function POST(request: Request) {
       lastModelTried = model;
       try {
         const res = await callGeminiModel(apiKey, model, mimeType, imageBase64);
+        attempts.push({ model, status: res.status });
         if (res.ok) {
           cachedWorkingModel = model;
           return { kind: 'ok', res };
+        }
+        if (res.status === 429) {
+          sawQuotaExceeded = true;
+          console.warn(`[Brotinho/identify] Cota excedida (429): ${model}`);
+          if (cachedWorkingModel === model) cachedWorkingModel = null;
+          return { kind: 'retry_next', res };
         }
         if (res.status === 404 || res.status === 503) {
           console.warn(
@@ -456,6 +471,7 @@ export async function POST(request: Request) {
           (err.name === 'TimeoutError' || err.name === 'AbortError');
         if (isTimeoutOrAbort) {
           sawTimeout = true;
+          attempts.push({ model, status: 'timeout' });
           console.warn(`[Brotinho/identify] Timeout no modelo: ${model}`);
           if (cachedWorkingModel === model) cachedWorkingModel = null;
           return { kind: 'retry_next' };
@@ -486,13 +502,25 @@ export async function POST(request: Request) {
     }
 
     if (!geminiRes || !geminiRes.ok) {
+      if (sawQuotaExceeded && (!geminiRes || geminiRes.status === 429 || geminiRes.status === 404)) {
+        return NextResponse.json(
+          {
+            error: 'QUOTA_EXCEEDED',
+            message:
+              'Muitas fotos enviadas em sequência agora. Aguarde um minutinho ou escolha pelo nome no catálogo!',
+            debug: { status: 429, model: lastModelTried, attempts },
+          },
+          { status: 429 }
+        );
+      }
+
       if (sawTimeout && !geminiRes) {
         return NextResponse.json(
           {
             error: 'TIMEOUT',
             message:
               'A análise demorou mais que o esperado. Tente novamente ou escolha sua planta no catálogo pronto!',
-            debug: { status: 504, model: lastModelTried },
+            debug: { status: 504, model: lastModelTried, attempts },
           },
           { status: 504 }
         );
@@ -513,7 +541,7 @@ export async function POST(request: Request) {
             error: 'QUOTA_EXCEEDED',
             message:
               'Muitas fotos enviadas em sequência agora. Aguarde um minutinho ou escolha pelo nome no catálogo!',
-            debug: { status, model: lastModelTried },
+            debug: { status, model: lastModelTried, attempts },
           },
           { status: 429 }
         );
@@ -525,7 +553,7 @@ export async function POST(request: Request) {
             error: 'INVALID_API_KEY',
             message:
               'A chave da API do Gemini foi recusada ou está sem permissão. Confira a variável GEMINI_API_KEY no servidor.',
-            debug: { status, model: lastModelTried },
+            debug: { status, model: lastModelTried, attempts },
           },
           { status: 502 }
         );
@@ -536,7 +564,7 @@ export async function POST(request: Request) {
           error: 'UPSTREAM_ERROR',
           message:
             'O serviço de identificação não conseguiu responder agora. Você pode tentar de novo ou usar o catálogo pronto.',
-          debug: { status, model: lastModelTried },
+          debug: { status, model: lastModelTried, attempts },
         },
         { status: 502 }
       );
