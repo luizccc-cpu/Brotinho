@@ -13,6 +13,135 @@ const ALLOWED_MIME_TYPES = new Set([
 
 const MAX_BASE64_LENGTH = 6_000_000; // ~4.5 MB em base64
 
+const DEFAULT_MODEL_CANDIDATES = [
+  'gemini-3.8-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-flash-latest',
+];
+
+const EXCLUDED_MODEL_FRAGMENTS = [
+  'tts',
+  'image',
+  'audio',
+  'embedding',
+  'live',
+  'native-audio',
+  'robotics',
+  'computer-use',
+];
+
+let cachedWorkingModel: string | null = null;
+
+interface GeminiPart {
+  text?: string;
+  thought?: boolean;
+}
+
+interface GeminiResponsePayload {
+  candidates?: Array<{
+    content?: { parts?: GeminiPart[] };
+  }>;
+}
+
+interface GeminiListModelsResponse {
+  models?: Array<{
+    name?: string;
+    supportedGenerationMethods?: string[];
+  }>;
+}
+
+async function callGeminiModel(
+  apiKey: string,
+  model: string,
+  requestBody: Record<string, unknown>
+): Promise<Response> {
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+    model
+  )}:generateContent`;
+
+  return fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': apiKey,
+    },
+    body: JSON.stringify(requestBody),
+  });
+}
+
+function parseModelVersionScore(name: string): number[] {
+  const matches = name.match(/\d+/g);
+  return matches ? matches.map((n) => Number.parseInt(n, 10)) : [0];
+}
+
+function compareModelsDesc(a: string, b: string): number {
+  const aIsFlash = a.includes('flash') ? 1 : 0;
+  const bIsFlash = b.includes('flash') ? 1 : 0;
+  if (aIsFlash !== bIsFlash) return bIsFlash - aIsFlash;
+
+  const aIsLite = a.includes('lite') ? 1 : 0;
+  const bIsLite = b.includes('lite') ? 1 : 0;
+  if (aIsLite !== bIsLite) return aIsLite - bIsLite;
+
+  const aVer = parseModelVersionScore(a);
+  const bVer = parseModelVersionScore(b);
+  const len = Math.max(aVer.length, bVer.length);
+  for (let i = 0; i < len; i += 1) {
+    const diff = (bVer[i] ?? 0) - (aVer[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return b.localeCompare(a);
+}
+
+async function discoverFlashModels(apiKey: string): Promise<string[]> {
+  try {
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
+      method: 'GET',
+      headers: {
+        'x-goog-api-key': apiKey,
+      },
+    });
+
+    if (!res.ok) {
+      console.error('[Brotinho/identify] Falha ao listar modelos Gemini:', res.status);
+      return [];
+    }
+
+    const data = (await res.json()) as GeminiListModelsResponse;
+    const candidates = (data.models ?? [])
+      .filter((m) => {
+        const name = m.name ?? '';
+        const methods = m.supportedGenerationMethods ?? [];
+        if (!name.startsWith('models/gemini-')) return false;
+        if (!methods.includes('generateContent')) return false;
+        const lower = name.toLowerCase();
+        return !EXCLUDED_MODEL_FRAGMENTS.some((frag) => lower.includes(frag));
+      })
+      .map((m) => (m.name ?? '').replace(/^models\//, ''))
+      .filter(Boolean);
+
+    const flashOnly = candidates.filter((name) => name.toLowerCase().includes('flash'));
+    const pool = flashOnly.length > 0 ? flashOnly : candidates;
+    return pool.sort(compareModelsDesc);
+  } catch (err) {
+    console.error('[Brotinho/identify] Erro ao descobrir modelos Gemini:', err);
+    return [];
+  }
+}
+
+function extractGeminiJsonText(data: GeminiResponsePayload): string {
+  const parts = data.candidates?.[0]?.content?.parts ?? [];
+  const primaryPart = parts.find(
+    (part) => part.thought !== true && typeof part.text === 'string' && part.text.trim().length > 0
+  );
+  if (primaryPart?.text) return primaryPart.text;
+
+  const fallbackPart = parts.find(
+    (part) => typeof part.text === 'string' && part.text.trim().length > 0
+  );
+  return fallbackPart?.text ?? '';
+}
+
 const IDENTIFY_PROMPT = `Você é um jardineiro brasileiro gentil e experiente ajudando uma pessoa (inclusive idosos ou iniciantes) a cuidar de plantas em casa no Brasil.
 Analise a imagem enviada e responda SOMENTE em JSON válido (sem markdown, sem comentários) seguindo exatamente esta estrutura:
 
@@ -216,38 +345,83 @@ export async function POST(request: Request) {
       );
     }
 
-    const model = process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash';
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      model
-    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-    const geminiRes = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              { text: IDENTIFY_PROMPT },
-              {
-                inlineData: {
-                  mimeType,
-                  data: imageBase64,
-                },
+    const requestBody = {
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            { text: IDENTIFY_PROMPT },
+            {
+              inlineData: {
+                mimeType,
+                data: imageBase64,
               },
-            ],
-          },
-        ],
-        generationConfig: {
-          responseMimeType: 'application/json',
-          temperature: 0.2,
+            },
+          ],
         },
-      }),
-    });
+      ],
+      generationConfig: {
+        responseMimeType: 'application/json',
+        temperature: 0.2,
+      },
+    };
 
-    if (!geminiRes.ok) {
-      const status = geminiRes.status;
+    const envModel = process.env.GEMINI_MODEL?.trim();
+    const initialCandidates = Array.from(
+      new Set(
+        [cachedWorkingModel, envModel, ...DEFAULT_MODEL_CANDIDATES].filter(
+          (m): m is string => Boolean(m)
+        )
+      )
+    );
+
+    let geminiRes: Response | null = null;
+    let triedAll404 = true;
+
+    for (const model of initialCandidates) {
+      const res = await callGeminiModel(apiKey, model, requestBody);
+      if (res.ok) {
+        cachedWorkingModel = model;
+        geminiRes = res;
+        triedAll404 = false;
+        break;
+      }
+      if (res.status === 404) {
+        console.warn(`[Brotinho/identify] Modelo indisponível (404): ${model}`);
+        continue;
+      }
+      geminiRes = res;
+      triedAll404 = false;
+      break;
+    }
+
+    if (triedAll404) {
+      const discovered = await discoverFlashModels(apiKey);
+      const remaining = discovered.filter((m) => !initialCandidates.includes(m));
+      for (const model of remaining.slice(0, 3)) {
+        const res = await callGeminiModel(apiKey, model, requestBody);
+        if (res.ok) {
+          cachedWorkingModel = model;
+          geminiRes = res;
+          break;
+        }
+        if (res.status !== 404) {
+          geminiRes = res;
+          break;
+        }
+      }
+    }
+
+    if (!geminiRes || !geminiRes.ok) {
+      const status = geminiRes?.status ?? 404;
+      const errDetail = geminiRes
+        ? await geminiRes.text().catch(() => '')
+        : 'Nenhum modelo compatível encontrado';
+      console.error(
+        `[Brotinho/identify] Erro Gemini (${status}):`,
+        errDetail.slice(0, 300)
+      );
+
       if (status === 429) {
         return NextResponse.json(
           {
@@ -258,6 +432,18 @@ export async function POST(request: Request) {
           { status: 429 }
         );
       }
+
+      if (status === 401 || status === 403) {
+        return NextResponse.json(
+          {
+            error: 'INVALID_API_KEY',
+            message:
+              'A chave da API do Gemini foi recusada ou está sem permissão. Confira a variável GEMINI_API_KEY no servidor.',
+          },
+          { status: 502 }
+        );
+      }
+
       return NextResponse.json(
         {
           error: 'UPSTREAM_ERROR',
@@ -268,13 +454,8 @@ export async function POST(request: Request) {
       );
     }
 
-    const data = (await geminiRes.json()) as {
-      candidates?: Array<{
-        content?: { parts?: Array<{ text?: string }> };
-      }>;
-    };
-
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
+    const data = (await geminiRes.json()) as GeminiResponsePayload;
+    const text = extractGeminiJsonText(data);
     const cleaned = text
       .replace(/^```json\s*/i, '')
       .replace(/^```\s*/i, '')
