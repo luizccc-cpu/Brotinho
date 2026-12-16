@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { sanitizeSpriteConfig } from '@/lib/storage';
 import type { IdentifyResponse, PlantSymptom } from '@/types/plant';
 
+export const maxDuration = 30;
+
 const ALLOWED_MIME_TYPES = new Set([
   'image/jpeg',
   'image/jpg',
@@ -14,9 +16,9 @@ const ALLOWED_MIME_TYPES = new Set([
 const MAX_BASE64_LENGTH = 6_000_000; // ~4.5 MB em base64
 
 const DEFAULT_MODEL_CANDIDATES = [
+  'gemini-flash-latest',
   'gemini-3.8-flash',
   'gemini-3.5-flash-lite',
-  'gemini-flash-latest',
 ];
 
 const EXCLUDED_MODEL_FRAGMENTS = [
@@ -28,6 +30,7 @@ const EXCLUDED_MODEL_FRAGMENTS = [
   'native-audio',
   'robotics',
   'computer-use',
+  'thinking',
 ];
 
 let cachedWorkingModel: string | null = null;
@@ -50,23 +53,88 @@ interface GeminiListModelsResponse {
   }>;
 }
 
+function buildRequestBody(
+  prompt: string,
+  mimeType: string,
+  imageBase64: string,
+  model: string,
+  includeThinkingConfig = true
+): Record<string, unknown> {
+  const generationConfig: Record<string, unknown> = {
+    responseMimeType: 'application/json',
+    temperature: 0.2,
+    maxOutputTokens: 1200,
+  };
+
+  if (includeThinkingConfig) {
+    if (model.startsWith('gemini-3') || model === 'gemini-flash-latest') {
+      generationConfig.thinkingConfig = { thinkingLevel: 'MINIMAL' };
+    } else if (model.startsWith('gemini-2.5')) {
+      generationConfig.thinkingConfig = { thinkingBudget: 0 };
+    }
+  }
+
+  return {
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          { text: prompt },
+          {
+            inlineData: {
+              mimeType,
+              data: imageBase64,
+            },
+          },
+        ],
+      },
+    ],
+    generationConfig,
+  };
+}
+
 async function callGeminiModel(
   apiKey: string,
   model: string,
-  requestBody: Record<string, unknown>
+  mimeType: string,
+  imageBase64: string
 ): Promise<Response> {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model
   )}:generateContent`;
 
-  return fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey,
-    },
-    body: JSON.stringify(requestBody),
-  });
+  const doPost = (includeThinkingConfig: boolean) =>
+    fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
+      body: JSON.stringify(
+        buildRequestBody(
+          IDENTIFY_PROMPT,
+          mimeType,
+          imageBase64,
+          model,
+          includeThinkingConfig
+        )
+      ),
+      signal: AbortSignal.timeout(15000),
+    });
+
+  const res = await doPost(true);
+  if (res.status === 400) {
+    const errText = await res.clone().text().catch(() => '');
+    const lowerErr = errText.toLowerCase();
+    if (
+      lowerErr.includes('thinking') ||
+      lowerErr.includes('thinkinglevel') ||
+      lowerErr.includes('thinkingbudget')
+    ) {
+      return doPost(false);
+    }
+  }
+  return res;
 }
 
 function parseModelVersionScore(name: string): number[] {
@@ -78,6 +146,10 @@ function compareModelsDesc(a: string, b: string): number {
   const aIsFlash = a.includes('flash') ? 1 : 0;
   const bIsFlash = b.includes('flash') ? 1 : 0;
   if (aIsFlash !== bIsFlash) return bIsFlash - aIsFlash;
+
+  const aIsPreview = a.includes('preview') || a.includes('-exp') ? 1 : 0;
+  const bIsPreview = b.includes('preview') || b.includes('-exp') ? 1 : 0;
+  if (aIsPreview !== bIsPreview) return aIsPreview - bIsPreview;
 
   const aIsLite = a.includes('lite') ? 1 : 0;
   const bIsLite = b.includes('lite') ? 1 : 0;
@@ -100,6 +172,7 @@ async function discoverFlashModels(apiKey: string): Promise<string[]> {
       headers: {
         'x-goog-api-key': apiKey,
       },
+      signal: AbortSignal.timeout(5000),
     });
 
     if (!res.ok) {
@@ -345,27 +418,6 @@ export async function POST(request: Request) {
       );
     }
 
-    const requestBody = {
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            { text: IDENTIFY_PROMPT },
-            {
-              inlineData: {
-                mimeType,
-                data: imageBase64,
-              },
-            },
-          ],
-        },
-      ],
-      generationConfig: {
-        responseMimeType: 'application/json',
-        temperature: 0.2,
-      },
-    };
-
     const envModel = process.env.GEMINI_MODEL?.trim();
     const initialCandidates = Array.from(
       new Set(
@@ -376,49 +428,82 @@ export async function POST(request: Request) {
     );
 
     let geminiRes: Response | null = null;
-    let triedAll404 = true;
+    let shouldDiscover = true;
+    let sawTimeout = false;
+    let lastModelTried = initialCandidates[0] ?? 'gemini-flash-latest';
+
+    const tryCandidate = async (
+      model: string
+    ): Promise<{ kind: 'ok' | 'retry_next' | 'stop'; res?: Response }> => {
+      lastModelTried = model;
+      try {
+        const res = await callGeminiModel(apiKey, model, mimeType, imageBase64);
+        if (res.ok) {
+          cachedWorkingModel = model;
+          return { kind: 'ok', res };
+        }
+        if (res.status === 404 || res.status === 503) {
+          console.warn(
+            `[Brotinho/identify] Modelo indisponível (${res.status}): ${model}`
+          );
+          if (cachedWorkingModel === model) cachedWorkingModel = null;
+          return { kind: 'retry_next', res };
+        }
+        return { kind: 'stop', res };
+      } catch (err) {
+        const isTimeoutOrAbort =
+          err instanceof Error &&
+          (err.name === 'TimeoutError' || err.name === 'AbortError');
+        if (isTimeoutOrAbort) {
+          sawTimeout = true;
+          console.warn(`[Brotinho/identify] Timeout no modelo: ${model}`);
+          if (cachedWorkingModel === model) cachedWorkingModel = null;
+          return { kind: 'retry_next' };
+        }
+        throw err;
+      }
+    };
 
     for (const model of initialCandidates) {
-      const res = await callGeminiModel(apiKey, model, requestBody);
-      if (res.ok) {
-        cachedWorkingModel = model;
-        geminiRes = res;
-        triedAll404 = false;
+      const outcome = await tryCandidate(model);
+      if (outcome.res) geminiRes = outcome.res;
+      if (outcome.kind === 'ok' || outcome.kind === 'stop') {
+        shouldDiscover = false;
         break;
       }
-      if (res.status === 404) {
-        console.warn(`[Brotinho/identify] Modelo indisponível (404): ${model}`);
-        continue;
-      }
-      geminiRes = res;
-      triedAll404 = false;
-      break;
     }
 
-    if (triedAll404) {
+    if (shouldDiscover) {
       const discovered = await discoverFlashModels(apiKey);
       const remaining = discovered.filter((m) => !initialCandidates.includes(m));
       for (const model of remaining.slice(0, 3)) {
-        const res = await callGeminiModel(apiKey, model, requestBody);
-        if (res.ok) {
-          cachedWorkingModel = model;
-          geminiRes = res;
-          break;
-        }
-        if (res.status !== 404) {
-          geminiRes = res;
+        const outcome = await tryCandidate(model);
+        if (outcome.res) geminiRes = outcome.res;
+        if (outcome.kind === 'ok' || outcome.kind === 'stop') {
           break;
         }
       }
     }
 
     if (!geminiRes || !geminiRes.ok) {
-      const status = geminiRes?.status ?? 404;
+      if (sawTimeout && !geminiRes) {
+        return NextResponse.json(
+          {
+            error: 'TIMEOUT',
+            message:
+              'A análise demorou mais que o esperado. Tente novamente ou escolha sua planta no catálogo pronto!',
+            debug: { status: 504, model: lastModelTried },
+          },
+          { status: 504 }
+        );
+      }
+
+      const status = geminiRes ? geminiRes.status : 404;
       const errDetail = geminiRes
         ? await geminiRes.text().catch(() => '')
         : 'Nenhum modelo compatível encontrado';
       console.error(
-        `[Brotinho/identify] Erro Gemini (${status}):`,
+        `[Brotinho/identify] Erro Gemini (${status}) em ${lastModelTried}:`,
         errDetail.slice(0, 300)
       );
 
@@ -428,6 +513,7 @@ export async function POST(request: Request) {
             error: 'QUOTA_EXCEEDED',
             message:
               'Muitas fotos enviadas em sequência agora. Aguarde um minutinho ou escolha pelo nome no catálogo!',
+            debug: { status, model: lastModelTried },
           },
           { status: 429 }
         );
@@ -439,6 +525,7 @@ export async function POST(request: Request) {
             error: 'INVALID_API_KEY',
             message:
               'A chave da API do Gemini foi recusada ou está sem permissão. Confira a variável GEMINI_API_KEY no servidor.',
+            debug: { status, model: lastModelTried },
           },
           { status: 502 }
         );
@@ -449,6 +536,7 @@ export async function POST(request: Request) {
           error: 'UPSTREAM_ERROR',
           message:
             'O serviço de identificação não conseguiu responder agora. Você pode tentar de novo ou usar o catálogo pronto.',
+          debug: { status, model: lastModelTried },
         },
         { status: 502 }
       );

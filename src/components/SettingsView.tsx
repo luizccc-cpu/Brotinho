@@ -223,7 +223,9 @@ export function SettingsView({ plants, onImport }: SettingsViewProps) {
         </div>
 
         <p className="mt-2 text-sm leading-relaxed text-[#6F6158]">
-          {aiEnabled
+          {aiEnabled === null
+            ? 'Verificando se a identificação por foto está ativa...'
+            : aiEnabled
             ? 'Tudo pronto! Você pode tirar foto de qualquer planta e o app reconhece na hora sem precisar configurar nada.'
             : 'Neste momento o servidor está sem a chave gratuita do Gemini configurada, então você pode usar o catálogo pronto com 30 plantas brasileiras (e ativar a câmera no arquivo .env.local ou na Vercel).'}
         </p>

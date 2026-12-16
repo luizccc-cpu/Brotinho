@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { SpriteCustomizer } from '@/components/SpriteCustomizer';
 import { PlantSprite } from '@/components/sprites/PlantSprite';
 import {
@@ -47,12 +47,21 @@ async function compressImageToBase64(
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error('Falha ao abrir imagem'));
+      const timer = setTimeout(() => {
+        reject(new Error('Tempo limite ao ler imagem'));
+      }, 10000);
+      el.onload = () => {
+        clearTimeout(timer);
+        resolve(el);
+      };
+      el.onerror = () => {
+        clearTimeout(timer);
+        reject(new Error('Falha ao abrir imagem'));
+      };
       el.src = imageUrl;
     });
 
-    const maxSide = 800;
+    const maxSide = 640;
     const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
     const width = Math.max(1, Math.round(img.width * scale));
     const height = Math.max(1, Math.round(img.height * scale));
@@ -66,7 +75,7 @@ async function compressImageToBase64(
     }
     ctx.drawImage(img, 0, 0, width, height);
 
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
     const base64 = dataUrl.split(',')[1] ?? '';
     return { base64, mimeType: 'image/jpeg' };
   } finally {
@@ -77,6 +86,7 @@ async function compressImageToBase64(
 export function AddPlantModal({ onClose, onSave }: AddPlantModalProps) {
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
   const [catalogSearch, setCatalogSearch] = useState('');
   const [identifying, setIdentifying] = useState(false);
   const [photoMessage, setPhotoMessage] = useState<string | null>(null);
@@ -86,6 +96,12 @@ export function AddPlantModal({ onClose, onSave }: AddPlantModalProps) {
   const [location, setLocation] = useState('');
   const [waterOption, setWaterOption] = useState<WaterOption>('today');
   const [showSpriteEdit, setShowSpriteEdit] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort('unmount');
+    };
+  }, []);
 
   const filteredCatalog = useMemo(() => {
     const q = normalizeText(catalogSearch);
@@ -116,10 +132,23 @@ export function AddPlantModal({ onClose, onSave }: AddPlantModalProps) {
     setShowSpriteEdit(false);
   };
 
+  const handleCancelIdentify = () => {
+    abortControllerRef.current?.abort('manual');
+    abortControllerRef.current = null;
+    setIdentifying(false);
+  };
+
   const handlePhotoChosen = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+
+    abortControllerRef.current?.abort('manual');
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const timeoutId = setTimeout(() => {
+      controller.abort('timeout');
+    }, 25000);
 
     setPhotoMessage(null);
     setIdentifying(true);
@@ -130,6 +159,7 @@ export function AddPlantModal({ onClose, onSave }: AddPlantModalProps) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ imageBase64: base64, mimeType }),
+        signal: controller.signal,
       });
 
       const data = (await res.json().catch(() => null)) as
@@ -167,10 +197,24 @@ export function AddPlantModal({ onClose, onSave }: AddPlantModalProps) {
       setWaterOption('today');
       setShowSpriteEdit(false);
     } catch {
-      setPhotoMessage(
-        'Sem conexão para enviar a foto agora. Você pode escolher sua planta no catálogo pronto abaixo!'
-      );
+      const reason = controller.signal.reason;
+      if (reason === 'manual' || reason === 'unmount') {
+        return;
+      }
+      if (reason === 'timeout') {
+        setPhotoMessage(
+          'A análise demorou demais para responder. Tente outra foto ou escolha sua planta no catálogo pronto abaixo!'
+        );
+      } else {
+        setPhotoMessage(
+          'Sem conexão para enviar a foto agora. Você pode escolher sua planta no catálogo pronto abaixo!'
+        );
+      }
     } finally {
+      clearTimeout(timeoutId);
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
       setIdentifying(false);
     }
   };
@@ -264,6 +308,13 @@ export function AddPlantModal({ onClose, onSave }: AddPlantModalProps) {
                     <p className="mt-1 text-xs text-[#3B312B]/80">
                       Só um segundinho!
                     </p>
+                    <button
+                      type="button"
+                      onClick={handleCancelIdentify}
+                      className="pixel-btn mt-3 px-3 py-1.5 text-xs"
+                    >
+                      Cancelar
+                    </button>
                   </div>
                 ) : (
                   <div className="space-y-2.5">
