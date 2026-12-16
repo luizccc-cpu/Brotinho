@@ -239,12 +239,12 @@ export function SettingsView({ plants, onImport }: SettingsViewProps) {
         <div className="mt-2 space-y-2 text-sm text-[#3B312B]">
           <p>
             <strong>No Android (Chrome):</strong> toque nos 3 pontinhos lá no
-            alto e escolha <em>&ldquo;Adicionar à tela inicial&rdquo;</em>.
+            alto, arraste para baixo e toque em <em>&ldquo;Instalar&rdquo;</em>.
           </p>
           <p>
-            <strong>No iPhone (Safari):</strong> toque no ícone de compartilhar
-            (quadradinho com seta) e escolha{' '}
-            <em>&ldquo;Adicionar à Tela de Início&rdquo;</em>.
+            <strong>No iPhone (Safari):</strong> toque no ícone de compartilhar,
+            depois na seta para baixo em <em>&ldquo;Mais opções&rdquo;</em> e
+            então em <em>&ldquo;Adicionar à Tela de Início&rdquo;</em>.
           </p>
         </div>
       </section>
