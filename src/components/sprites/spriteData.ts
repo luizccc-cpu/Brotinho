@@ -1,0 +1,383 @@
+import type { FlowerColor, LeafColor, PotColor, SpriteType } from '@/types/plant';
+
+export interface LeafPalette {
+  main: string;
+  light: string;
+  dark: string;
+  variegated: string;
+}
+
+export interface FlowerPalette {
+  main: string;
+  center: string;
+}
+
+export interface PotPalette {
+  main: string;
+  light: string;
+  dark: string;
+}
+
+export const LEAF_PALETTES: Record<LeafColor, LeafPalette> = {
+  verde: {
+    main: '#599E67',
+    light: '#81C58B',
+    dark: '#3C7548',
+    variegated: '#81C58B',
+  },
+  verde_escuro: {
+    main: '#356E44',
+    light: '#4F9360',
+    dark: '#224C2D',
+    variegated: '#4F9360',
+  },
+  variegada: {
+    main: '#539A63',
+    light: '#89CC8F',
+    dark: '#356D43',
+    variegated: '#EFE7B8',
+  },
+  azulada: {
+    main: '#4F968E',
+    light: '#7BBDB4',
+    dark: '#346963',
+    variegated: '#A7DBD3',
+  },
+  roxa: {
+    main: '#844D85',
+    light: '#AC72AD',
+    dark: '#5C325E',
+    variegated: '#D99EC9',
+  },
+};
+
+export const FLOWER_PALETTES: Record<FlowerColor, FlowerPalette | null> = {
+  nenhuma: null,
+  rosa: { main: '#EA799D', center: '#F7D06C' },
+  branca: { main: '#FFFDF8', center: '#F2BF49' },
+  amarela: { main: '#F2C14E', center: '#D47B34' },
+  vermelha: { main: '#DE5B54', center: '#F8D468' },
+  roxa: { main: '#966BE0', center: '#F6D165' },
+};
+
+export const POT_PALETTES: Record<PotColor, PotPalette> = {
+  terracota: { main: '#C96A4B', light: '#DE8567', dark: '#9D4D33' },
+  creme: { main: '#E2D4BC', light: '#F3EAD9', dark: '#BAA98D' },
+  verde: { main: '#6CA279', light: '#8BBF97', dark: '#4B7B57' },
+  azul: { main: '#6A9BC2', light: '#8BB8DB', dark: '#497497' },
+  rosa: { main: '#D78390', light: '#ECA4AF', dark: '#AC5E6B' },
+};
+
+// Todas as matrizes têm exatamente 16 linhas x 16 colunas.
+// Legenda:
+// . = transparente | o = contorno (#3B312B)
+// g = folha principal | G = folha brilho | s = folha sombra/caule | v = listra/variegada
+// t = tronco | T = tronco brilho
+// f = flor | F = miolo da flor
+// p = vaso | P = vaso borda/brilho | d = vaso sombra | e = terra
+export const SPRITE_MATRICES: Record<SpriteType, readonly string[]> = {
+  // 1. Costela-de-Adão (folhas grandes recortadas)
+  monstera: [
+    '................',
+    '...ooo....ooo...',
+    '..oGggo..oggGo..',
+    '.oG.ggo..ogg.Go.',
+    '.oggggooogg.ggo.',
+    '.og.gsooosgg.go.',
+    '..ooosggggsooo..',
+    '....osgvvgso....',
+    '..oo.osssso.oo..',
+    '.ogGo..oo..ogGo.',
+    '..oooeeeeeeooo..',
+    '...oPPPPPPPPdo..',
+    '...ooooooooooo..',
+    '....oppppppdo...',
+    '....oppppppdo...',
+    '.....ooooooo....',
+  ],
+  // 2. Espada-de-São-Jorge (folhas verticais pontudas)
+  snake: [
+    '.......oo.......',
+    '......oGgo......',
+    '...oo.oGvo.oo...',
+    '..oGgooggogGgo..',
+    '..ogvoogvogvgo..',
+    '..oggooggooggo..',
+    '.ooggvoGGvoggoo.',
+    '.oGgsooggosogGo.',
+    '.ogvsogvgosogvo.',
+    '.oggsooggosoggo.',
+    '..ooeeeeeeeeoo..',
+    '...oPPPPPPPPdo..',
+    '...ooooooooooo..',
+    '....oppppppdo...',
+    '....oppppppdo...',
+    '.....ooooooo....',
+  ],
+  // 3. Pendente / Jiboia (ramos caindo pelos lados do vaso)
+  trailing: [
+    '................',
+    '....oooooooo....',
+    '...oGGgggGGgo...',
+    '..oGvgggggvGgo..',
+    '.oggsoooosogggo.',
+    '.oggo....oovggo.',
+    'ogvo......oogvo.',
+    'oggo.oooo.ooggo.',
+    '.oo.oPPPPo.ogso.',
+    '....oPppPo..oo..',
+    '...ooeeeeoo.....',
+    '...oPPPPPPdo....',
+    '...oooooooooo...',
+    '....opppppdo....',
+    '....opppppdo....',
+    '.....oooooo.....',
+  ],
+  // 4. Suculenta roseta
+  succulent: [
+    '................',
+    '................',
+    '......oooo......',
+    '....ooGggGoo....',
+    '...oGggggggGo...',
+    '..oGgGoGGogGgo..',
+    '..ogggoooooggo..',
+    '.oGggosFFsogGgo.',
+    '.ogggoGGGGogggo.',
+    '..ooossssssooo..',
+    '...ooeeeeeeoo...',
+    '...oPPPPPPPPdo..',
+    '...ooooooooooo..',
+    '....oppppppdo...',
+    '....oppppppdo...',
+    '.....ooooooo....',
+  ],
+  // 5. Cacto alto (Mandacaru com bracinhos)
+  cactus_tall: [
+    '......oooo......',
+    '.....oGggGo.....',
+    '..ooooggggo.....',
+    '.oGggogvGgo.ooo.',
+    '.ogggoggggooGggo',
+    '.oggsoGGgsoggggo',
+    '..oooogggsoogggo',
+    '.....oggGsooooo.',
+    '.....oggggo.....',
+    '.....ogssgo.....',
+    '...ooeeeeeeoo...',
+    '...oPPPPPPPPdo..',
+    '...ooooooooooo..',
+    '....oppppppdo...',
+    '....oppppppdo...',
+    '.....ooooooo....',
+  ],
+  // 6. Cacto bola (redondo com florzinha no topo)
+  cactus_round: [
+    '......oooo......',
+    '.....ofFFfo.....',
+    '.....oofffo.....',
+    '....ooGggGoo....',
+    '...oGgvggvgGo...',
+    '..oGggggggggGo..',
+    '..ogvgGGGGgvgo..',
+    '..oggggggggggo..',
+    '...oggvggvgso...',
+    '...oossssssoo...',
+    '...ooeeeeeeoo...',
+    '...oPPPPPPPPdo..',
+    '...ooooooooooo..',
+    '....oppppppdo...',
+    '....oppppppdo...',
+    '.....ooooooo....',
+  ],
+  // 7. Samambaia (frondes arqueadas e cheias)
+  fern: [
+    '................',
+    '..ooo......ooo..',
+    '.oGggo.oo.oggGo.',
+    'oGg.googgogg.gGo',
+    'oggoooGggGoooggo',
+    '.oooggggggggooo.',
+    '..oGggssssggGo..',
+    '.oGggossssoogGo.',
+    '.oggo.oooo.oggo.',
+    '..oo..osso..oo..',
+    '...ooeeeeeeoo...',
+    '...oPPPPPPPPdo..',
+    '...ooooooooooo..',
+    '....oppppppdo...',
+    '....oppppppdo...',
+    '.....ooooooo....',
+  ],
+  // 8. Orquídea (haste alta com flores e folhas na base)
+  orchid: [
+    '.......ooo......',
+    '......ofFfo.....',
+    '....ooofffo.....',
+    '...ofFfo.oo.....',
+    '...offfo..oo....',
+    '.....oo..ofFfo..',
+    '......oo.offfo..',
+    '......oo..oo....',
+    '...oooGGooo.....',
+    '..oGggggggGgo...',
+    '..oooeeeeeeoo...',
+    '...oPPPPPPPPdo..',
+    '...ooooooooooo..',
+    '....oppppppdo...',
+    '....oppppppdo...',
+    '.....ooooooo....',
+  ],
+  // 9. Planta com flores em moita (Violeta / Kalanchoe)
+  flowering: [
+    '................',
+    '....oo....oo....',
+    '...ofFo..ofFo...',
+    '...offo..offo...',
+    '..oooooffFoooo..',
+    '.oGggoofffoogGo.',
+    '.ogggoooooooggo.',
+    '..oggGggggGggo..',
+    '..oggggggggggo..',
+    '...oossssssoo...',
+    '...ooeeeeeeoo...',
+    '...oPPPPPPPPdo..',
+    '...ooooooooooo..',
+    '....oppppppdo...',
+    '....oppppppdo...',
+    '.....ooooooo....',
+  ],
+  // 10. Folha larga (Lírio-da-Paz / Pacová / Antúrio)
+  broadleaf: [
+    '......oooo......',
+    '.....ofFFfo.....',
+    '...ooofFFfooo...',
+    '..oGggofffoggGo.',
+    '.oGggggoosgggGgo',
+    '.ogvgggsosggvgso',
+    '..oggGgosogGggo.',
+    '...ooogsssgooo..',
+    '.....osssso.....',
+    '.....osssso.....',
+    '...ooeeeeeeoo...',
+    '...oPPPPPPPPdo..',
+    '...ooooooooooo..',
+    '....oppppppdo...',
+    '....oppppppdo...',
+    '.....ooooooo....',
+  ],
+  // 11. Palmeira (leque tropical)
+  palm: [
+    '..oo........oo..',
+    '.oGgo..oo..ogGo.',
+    'oGg.oogGgoog.gGo',
+    '.oooggggggggooo.',
+    '..oGgossssoogGo.',
+    '.oggso.tt.ossgo.',
+    '.oo....tT....oo.',
+    '.......tT.......',
+    '.......tt.......',
+    '.......tt.......',
+    '...ooeeeeeeoo...',
+    '...oPPPPPPPPdo..',
+    '...ooooooooooo..',
+    '....oppppppdo...',
+    '....oppppppdo...',
+    '.....ooooooo....',
+  ],
+  // 12. Bonsai / Árvorezinha (copa cheia + tronquinho)
+  bonsai: [
+    '................',
+    '....oooooooo....',
+    '...oGggggggGo...',
+    '..oGgGGgggGGgo..',
+    '.oGgggfffffggGo.',
+    '.oggggfFFFfgggo.',
+    '.oggssssssssggo.',
+    '..oooootttooooo.',
+    '......otTo......',
+    '.....otTto......',
+    '...ooeeeeeeoo...',
+    '...oPPPPPPPPdo..',
+    '...ooooooooooo..',
+    '....oppppppdo...',
+    '....oppppppdo...',
+    '.....ooooooo....',
+  ],
+  // 13. Temperos / Ervas (Manjericão / Alecrim / Hortelã)
+  herb: [
+    '................',
+    '....oo....oo....',
+    '...oGgo..ogGo...',
+    '..oGgGo..oGgGo..',
+    '..ogggoooooggo..',
+    '.oGggossssoogGo.',
+    '.ogggogGGgoggso.',
+    '..ooosggggsooo..',
+    '....ossggsso....',
+    '.....osssso.....',
+    '...ooeeeeeeoo...',
+    '...oPPPPPPPPdo..',
+    '...ooooooooooo..',
+    '....oppppppdo...',
+    '....oppppppdo...',
+    '.....ooooooo....',
+  ],
+  // 14. Zamioculca (hastes com folhinhas alinhadas)
+  zz: [
+    '....oo....oo....',
+    '...oGgo..ogGo...',
+    '..oGggo..oggGo..',
+    '..oogso..osgoo..',
+    '..oGggo..oggGo..',
+    '..oogso..osgoo..',
+    '...oGgo..ogGo...',
+    '...osgsoosgso...',
+    '....ossggsso....',
+    '.....osssso.....',
+    '...ooeeeeeeoo...',
+    '...oPPPPPPPPdo..',
+    '...ooooooooooo..',
+    '....oppppppdo...',
+    '....oppppppdo...',
+    '.....ooooooo....',
+  ],
+  // 15. Babosa / Aloe (folhas pontudas carnudas abertas)
+  aloe: [
+    '.......oo.......',
+    '..oo..oGgo..oo..',
+    '.oGgo.ogvo.ogGo.',
+    '.oggookggkooggo.'.replace(/k/g, 'o'),
+    '..oggoggggoggo..',
+    '.ooogvgGGgvgvoo.',
+    'oGggoggggggogGgo',
+    '.ooogssggssgooo.',
+    '...oossssssoo...',
+    '....osssssso....',
+    '...ooeeeeeeoo...',
+    '...oPPPPPPPPdo..',
+    '...ooooooooooo..',
+    '....oppppppdo...',
+    '....oppppppdo...',
+    '.....ooooooo....',
+  ],
+  // 16. Brotinho genérico fofo
+  leafy: [
+    '................',
+    '................',
+    '....ooo..ooo....',
+    '...oGggooggGo...',
+    '..oGgggooggGgo..',
+    '..ogggsoosgggo..',
+    '...ooossssooo...',
+    '......osso......',
+    '......osso......',
+    '......osso......',
+    '...ooeeeeeeoo...',
+    '...oPPPPPPPPdo..',
+    '...ooooooooooo..',
+    '....oppppppdo...',
+    '....oppppppdo...',
+    '.....ooooooo....',
+  ],
+};

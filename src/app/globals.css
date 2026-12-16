@@ -1,0 +1,177 @@
+@import "tailwindcss";
+
+:root {
+  --bg-cream: #fbf7ef;
+  --bg-warm: #f3ebdc;
+  --surface: #fffdf9;
+  --ink: #3b312b;
+  --ink-soft: #6f6158;
+  --green: #4f8a5b;
+  --green-light: #e4f2e5;
+  --terracotta: #c96a4b;
+  --terracotta-light: #fbe9e2;
+  --water: #4b9cd3;
+  --water-light: #e3f2fc;
+  --amber: #d9912b;
+  --amber-light: #fdf1da;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background-color: var(--bg-cream);
+  background-image: radial-gradient(rgba(59, 49, 43, 0.06) 1px, transparent 1px);
+  background-size: 16px 16px;
+  color: var(--ink);
+  font-family: var(--font-body), system-ui, -apple-system, sans-serif;
+}
+
+.font-pixel {
+  font-family: var(--font-pixel), monospace;
+  letter-spacing: -0.02em;
+}
+
+.pixel-card {
+  background-color: var(--surface);
+  border: 2px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+  border-radius: 6px;
+}
+
+.pixel-card-soft {
+  background-color: var(--surface);
+  border: 2px solid var(--ink);
+  box-shadow: 2px 2px 0 rgba(59, 49, 43, 0.25);
+  border-radius: 6px;
+}
+
+.pixel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  border: 2px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  border-radius: 6px;
+  background-color: var(--surface);
+  color: var(--ink);
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.12s ease;
+}
+
+.pixel-btn:hover {
+  background-color: var(--bg-warm);
+}
+
+.pixel-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 0 0 0 var(--ink);
+}
+
+.pixel-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.pixel-btn-primary {
+  background-color: var(--green);
+  color: #fffdf9;
+}
+
+.pixel-btn-primary:hover {
+  background-color: #42784d;
+}
+
+.pixel-btn-water {
+  background-color: var(--water);
+  color: #fffdf9;
+}
+
+.pixel-btn-water:hover {
+  background-color: #3d89bd;
+}
+
+.pixel-btn-terracotta {
+  background-color: var(--terracotta);
+  color: #fffdf9;
+}
+
+.pixel-btn-terracotta:hover {
+  background-color: #b45a3d;
+}
+
+.pixel-input {
+  width: 100%;
+  background-color: var(--surface);
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  padding: 0.625rem 0.75rem;
+  color: var(--ink);
+  font-size: 0.95rem;
+  outline: none;
+}
+
+.pixel-input:focus {
+  box-shadow: 2px 2px 0 var(--green);
+  border-color: var(--green);
+}
+
+@keyframes pixel-bob {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes droplet-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes sparkle-pop {
+  0% {
+    transform: scale(0.8);
+    opacity: 0;
+  }
+  30% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.pixel-bob {
+  animation: pixel-bob 2.6s steps(2, end) infinite;
+}
+
+.droplet-float {
+  animation: droplet-float 1.2s steps(2, end) infinite;
+}
+
+.sparkle-pop {
+  animation: sparkle-pop 0.45s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pixel-bob,
+  .droplet-float,
+  .sparkle-pop {
+    animation: none;
+  }
+}
